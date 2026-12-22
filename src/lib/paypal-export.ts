@@ -61,28 +61,50 @@ export function cashAppLink(tag: string, amountCents: number, currency: string):
   return `https://cash.app/$${encodeURIComponent(cleanCashtag(tag))}/${centsToDecimal(amountCents)}`;
 }
 
-/** "paypal.me/sam · venmo @sam · $sam": the one-click ways someone can be paid, or null. */
-export function payHandlesSummary(p: { paypalMe: string | null; venmo: string | null; cashtag: string | null }): string | null {
-  const parts = [p.paypalMe && `paypal.me/${p.paypalMe}`, p.venmo && `venmo @${p.venmo}`, p.cashtag && `$${p.cashtag}`].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
+/** The ways someone can say they'd rather be paid, in the order they're tried when they haven't. */
+export const PAY_PREFERENCES = [
+  { key: "venmo", label: "Venmo" },
+  { key: "paypal", label: "PayPal" },
+  { key: "cash_app", label: "Cash App" },
+] as const;
+export type PayPreference = (typeof PAY_PREFERENCES)[number]["key"];
+
+/** A preference from a form, or null if it isn't one. */
+export function payPreference(value: unknown): PayPreference | null {
+  return PAY_PREFERENCES.find((p) => p.key === value)?.key ?? null;
+}
+
+type PayHandles = { paypalMe: string | null; venmo: string | null; cashtag: string | null; preferredPay: PayPreference | null };
+
+/** The way they prefer first, then the others in the usual order (Venmo, PayPal, Cash App). */
+function payOrder(preferred: PayPreference | null): PayPreference[] {
+  const usual = PAY_PREFERENCES.map((p) => p.key);
+  return preferred ? [preferred, ...usual.filter((k) => k !== preferred)] : usual;
+}
+
+/** "venmo @sam · paypal.me/sam · $sam": the one-click ways someone can be paid, the one they prefer first, or null. */
+export function payHandlesSummary(p: PayHandles): string | null {
+  const by = { venmo: p.venmo && `venmo @${p.venmo}`, paypal: p.paypalMe && `paypal.me/${p.paypalMe}`, cash_app: p.cashtag && `$${p.cashtag}` };
+  return payOrder(p.preferredPay).map((k) => by[k]).filter(Boolean).join(" · ") || null;
+}
+
+/** They'd rather be paid by PayPal and gave only their email: no one-click link, so PayPal's send page comes first. */
+export function prefersPaypalEmail(p: { email: string | null; paypalMe: string | null; preferredPay: PayPreference | null }): boolean {
+  return p.preferredPay === "paypal" && !p.paypalMe && !!p.email;
 }
 
 export type PayMethod = { kind: "paypal_me" | "venmo" | "cash_app"; label: string; url: string };
 
-/** Every one-click way to pay someone this amount, best first: PayPal.me, then Venmo, then Cash App. */
-export function payMethods(
-  person: { paypalMe: string | null; venmo: string | null; cashtag: string | null },
-  amountCents: number,
-  currency: string,
-  note: string,
-): PayMethod[] {
-  const out: PayMethod[] = [];
-  if (person.paypalMe) out.push({ kind: "paypal_me", label: "PayPal.me", url: paypalMeLink(person.paypalMe, amountCents, currency) });
+/** Every one-click way to pay someone this amount, the one they prefer first (Venmo if they haven't said). */
+export function payMethods(person: PayHandles, amountCents: number, currency: string, note: string): PayMethod[] {
   const venmo = person.venmo && venmoLink(person.venmo, amountCents, currency, note);
-  if (venmo) out.push({ kind: "venmo", label: "Venmo", url: venmo });
   const cash = person.cashtag && cashAppLink(person.cashtag, amountCents, currency);
-  if (cash) out.push({ kind: "cash_app", label: "Cash App", url: cash });
-  return out;
+  const by: Record<PayPreference, PayMethod | null> = {
+    venmo: venmo ? { kind: "venmo", label: "Venmo", url: venmo } : null,
+    paypal: person.paypalMe ? { kind: "paypal_me", label: "PayPal.me", url: paypalMeLink(person.paypalMe, amountCents, currency) } : null,
+    cash_app: cash ? { kind: "cash_app", label: "Cash App", url: cash } : null,
+  };
+  return payOrder(person.preferredPay).flatMap((k) => by[k] ?? []);
 }
 
 /**

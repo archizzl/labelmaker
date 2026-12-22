@@ -1,4 +1,5 @@
 import { ActionForm, SaveWhenChanged, SubmitButton } from "@/components/client";
+import { PreferredPayField } from "@/components/preferred-pay";
 import { Field } from "@/components/ui";
 import type { schema } from "@/db";
 import { savePersonForm } from "@/server/actions";
@@ -31,6 +32,7 @@ export function PersonFields({ person, labelOnly = true }: { person?: Person; la
           <Field label="Cash App $cashtag">
             <input name="cashtag" defaultValue={person?.cashtag ?? ""} placeholder="$yourname" />
           </Field>
+          <PreferredPayField value={person?.preferredPay} />
           <Field label="Notes">
             <input name="notes" defaultValue={person?.notes ?? ""} />
           </Field>

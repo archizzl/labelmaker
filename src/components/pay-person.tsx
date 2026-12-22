@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { payMethods } from "@/lib/paypal-export";
+import { type PayPreference, payMethods } from "@/lib/paypal-export";
 import { buttonClass } from "./ui";
 
-export type Payee = { id: number; name: string; paypalMe: string | null; venmo: string | null; cashtag: string | null };
+export type Payee = { id: number; name: string; paypalMe: string | null; venmo: string | null; cashtag: string | null; preferredPay: PayPreference | null };
 
 /**
  * On the send-out form, "Sent to": someone in the label (anyone in People: a manager, a PR person, a

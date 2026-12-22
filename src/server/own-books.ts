@@ -23,9 +23,9 @@ import { summarize } from "@/lib/splits";
 const { accountSettings, bandLoginPeople, bandMemberships, bands, people, sales } = schema;
 
 /** The details that are the same in both books. */
-const SHARED = ["name", "email", "paypalMe", "venmo", "cashtag"] as const;
+const SHARED = ["name", "email", "paypalMe", "venmo", "cashtag", "preferredPay"] as const;
 type Shared = Pick<typeof people.$inferSelect, (typeof SHARED)[number]>;
-const shared = (p: Shared): Shared => ({ name: p.name, email: p.email, paypalMe: p.paypalMe, venmo: p.venmo, cashtag: p.cashtag });
+const shared = (p: Shared): Shared => ({ name: p.name, email: p.email, paypalMe: p.paypalMe, venmo: p.venmo, cashtag: p.cashtag, preferredPay: p.preferredPay });
 
 /** The band's own band row in its own books, if it has one (the first, as with any band account). */
 async function ownBandRow(bandOrgId: string) {

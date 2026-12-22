@@ -469,6 +469,7 @@ export function ExpenseTable({
                         paypalMe: null,
                         venmo: null,
                         cashtag: null,
+                        preferredPay: null,
                       }
                     }
                     amountCents={e.amountCents}

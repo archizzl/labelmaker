@@ -72,6 +72,7 @@ const savePersonTool = actionTool({
     paypalMe: z.string().max(200).optional(),
     venmo: z.string().max(100).optional(),
     cashtag: z.string().max(100).optional(),
+    preferredPay: z.enum(["venmo", "paypal", "cash_app"]).optional().describe("How they'd rather be paid"),
     notes: z.string().max(1000).optional(),
     bandIds: z.array(id).optional().describe("For someone new: the bands they're in"),
   }),
@@ -86,6 +87,7 @@ const savePersonTool = actionTool({
       paypalMe: or(a.paypalMe, p?.paypalMe ?? undefined),
       venmo: or(a.venmo, p?.venmo ?? undefined),
       cashtag: or(a.cashtag, p?.cashtag ?? undefined),
+      preferredPay: or(a.preferredPay, p?.preferredPay ?? undefined),
       notes: or(a.notes, p?.notes ?? undefined),
       bandIds: a.id ? undefined : a.bandIds,
     };

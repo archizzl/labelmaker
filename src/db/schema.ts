@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, customType, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import type { PayPreference } from "../lib/paypal-export";
 import { invitation, organization, user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -133,6 +134,8 @@ export const people = pgTable(
     venmo: text("venmo"),
     /** Cash App $cashtag, without the "$". */
     cashtag: text("cashtag"),
+    /** How they'd rather be paid (src/lib/paypal-export.ts); null: they haven't said, so Venmo first. */
+    preferredPay: text("preferred_pay").$type<PayPreference>(),
     notes: text("notes"),
     /** Owns the label's bank account: their share is kept there rather than paid out. One person at most. */
     holdsLabelAccount: boolean("holds_label_account").notNull().default(false),

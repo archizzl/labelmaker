@@ -185,6 +185,7 @@ const personDetail = abelTool({
       paypalMe: p.paypalMe,
       venmo: p.venmo,
       cashApp: p.cashtag,
+      preferredPayoutMethod: p.preferredPay ?? "venmo",
       canSignIn: !!p.userId,
       holdsLabelAccount: p.holdsLabelAccount,
       bands: memberships.map((m) => ({ band: names.band.get(m.bandId) ?? `#${m.bandId}`, roles: m.roles, former: !m.active })),

@@ -1,4 +1,5 @@
 import "server-only";
+import type { PayPreference } from "@/lib/paypal-export";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { counterpartIds, shareDetails } from "./own-books";
@@ -32,6 +33,7 @@ export async function mergePeople(orgId: string, intoId: number, fromId: number)
         paypalMe: into.paypalMe || from.paypalMe,
         venmo: into.venmo || from.venmo,
         cashtag: into.cashtag || from.cashtag,
+        preferredPay: into.preferredPay ?? from.preferredPay,
         notes: [into.notes, from.notes].filter(Boolean).join("\n") || null,
         holdsLabelAccount: into.holdsLabelAccount || from.holdsLabelAccount,
       })
@@ -253,7 +255,14 @@ export async function personPhotos(orgId: string) {
 }
 
 /** Your name and how you're paid, as set on Account or when joining. */
-export type MyDetails = { name: string; email: string | null; paypalMe: string | null; venmo: string | null; cashtag: string | null };
+export type MyDetails = {
+  name: string;
+  email: string | null;
+  paypalMe: string | null;
+  venmo: string | null;
+  cashtag: string | null;
+  preferredPay: PayPreference | null;
+};
 
 /**
  * Write your details to every payee record that's yours (see myPeople). Only the fields given are
@@ -276,5 +285,5 @@ export async function applyMyDetails(userId: string, details: Partial<MyDetails>
 export async function myDetails(userId: string, loginName: string): Promise<MyDetails> {
   const mine = await myPeople(userId);
   const first = (k: "email" | "paypalMe" | "venmo" | "cashtag") => mine.find((p) => p[k])?.[k] ?? null;
-  return { name: loginName, email: first("email"), paypalMe: first("paypalMe"), venmo: first("venmo"), cashtag: first("cashtag") };
+  return { name: loginName, email: first("email"), paypalMe: first("paypalMe"), venmo: first("venmo"), cashtag: first("cashtag"), preferredPay: mine.find((p) => p.preferredPay)?.preferredPay ?? null };
 }

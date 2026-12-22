@@ -132,8 +132,8 @@ describe("a label-made band account's own books", () => {
     expect(both.map((p) => p.id).sort()).toEqual([ana.id, (await ownPeople(bandOrgId)).find((p) => p.labelPersonId === ana.id)!.id].sort());
 
     // The label edits Ben: his own-books record follows, and the other way round.
-    await own.shareDetails(ben.id, { name: "Benjamin", cashtag: "benj" });
-    expect((await db.select().from(schema.people).where(eq(schema.people.id, ownBen.id)))[0]).toMatchObject({ name: "Benjamin", cashtag: "benj" });
+    await own.shareDetails(ben.id, { name: "Benjamin", cashtag: "benj", preferredPay: "paypal" });
+    expect((await db.select().from(schema.people).where(eq(schema.people.id, ownBen.id)))[0]).toMatchObject({ name: "Benjamin", cashtag: "benj", preferredPay: "paypal" });
     await own.shareDetails(ownBen.id, { email: "ben@example.test" });
     expect((await db.select().from(schema.people).where(eq(schema.people.id, ben.id)))[0].email).toBe("ben@example.test");
   });

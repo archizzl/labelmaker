@@ -9,7 +9,7 @@ import { type ItemCategory, parseBandcampCsv } from "@/lib/bandcamp-csv";
 import { parseReleasePage } from "@/lib/bandcamp-release";
 import { parseCents } from "@/lib/money";
 import { isSalePart, salePartLabel } from "@/lib/sale-parts";
-import { cleanCashtag, cleanVenmoHandle } from "@/lib/paypal-export";
+import { cleanCashtag, cleanVenmoHandle, payPreference } from "@/lib/paypal-export";
 import { asFormResult } from "./form-result";
 import { bandScope, can } from "@/lib/permissions";
 import { plural, possessive } from "@/lib/plural";
@@ -86,10 +86,10 @@ function payHandles(fd: FormData) {
   };
 }
 
-const PAY_FIELDS = ["email", "paypalMe", "venmo", "cashtag"] as const;
+const PAY_FIELDS = ["email", "paypalMe", "venmo", "cashtag", "preferredPay"] as const;
 
 /**
- * Where someone's payouts go (PayPal email, PayPal.me, Venmo, Cash App), from a form. A band's own
+ * Where someone's payouts go (PayPal email, PayPal.me, Venmo, Cash App, and which they prefer), from a form. A band's own
  * account changes nobody's: that's the person's (on Account) and the label's. For it, nothing, and
  * an error if the form tries to change them (Abel's tools send the current values back).
  */
@@ -97,11 +97,19 @@ async function payDetails(
   access: { lens: boolean },
   fd: FormData,
   personId?: number | null,
-): Promise<Partial<Record<(typeof PAY_FIELDS)[number], string | null>>> {
-  const given = { email: optStr(fd, "email"), paypalMe: optStr(fd, "paypalMe"), ...payHandles(fd) };
+): Promise<Partial<Pick<typeof people.$inferSelect, (typeof PAY_FIELDS)[number]>>> {
+  const given = {
+    email: optStr(fd, "email"),
+    paypalMe: optStr(fd, "paypalMe"),
+    ...payHandles(fd),
+    preferredPay: fd.has("preferredPay") ? payPreference(str(fd, "preferredPay")) : undefined,
+  };
   if (!access.lens) return given;
   const [now] = personId
-    ? await db.select({ email: people.email, paypalMe: people.paypalMe, venmo: people.venmo, cashtag: people.cashtag }).from(people).where(eq(people.id, personId))
+    ? await db
+        .select({ email: people.email, paypalMe: people.paypalMe, venmo: people.venmo, cashtag: people.cashtag, preferredPay: people.preferredPay })
+        .from(people)
+        .where(eq(people.id, personId))
     : [];
   if (PAY_FIELDS.some((k) => fd.has(k) && (given[k] ?? null) !== (now?.[k] ?? null))) {
     throw new Error("Only the person (on their Account page) or the label can change where they’re paid.");
@@ -295,6 +303,7 @@ export async function savePerson(fd: FormData) {
           paypalMe: existing.paypalMe || values.paypalMe,
           venmo: existing.venmo || values.venmo,
           cashtag: existing.cashtag || values.cashtag,
+          preferredPay: existing.preferredPay ?? values.preferredPay,
           notes: existing.notes || values.notes,
         })
         .where(eq(people.id, existing.id));
@@ -387,6 +396,7 @@ export async function addMember(fd: FormData) {
             paypalMe: existing.paypalMe || pay.paypalMe,
             venmo: existing.venmo || pay.venmo,
             cashtag: existing.cashtag || pay.cashtag,
+            preferredPay: existing.preferredPay ?? pay.preferredPay,
           })
           .where(eq(people.id, existing.id));
       }

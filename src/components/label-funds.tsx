@@ -24,7 +24,7 @@ async function TransferForm({ transfer, bandId, sources }: { transfer?: Transfer
     db.select().from(schema.bands).where(eq(schema.bands.orgId, orgId)).orderBy(schema.bands.name),
     db.select().from(schema.releases).where(eq(schema.releases.orgId, orgId)).orderBy(schema.releases.title),
     db
-      .select({ id: schema.people.id, name: schema.people.name, paypalMe: schema.people.paypalMe, venmo: schema.people.venmo, cashtag: schema.people.cashtag })
+      .select({ id: schema.people.id, name: schema.people.name, paypalMe: schema.people.paypalMe, venmo: schema.people.venmo, cashtag: schema.people.cashtag, preferredPay: schema.people.preferredPay })
       .from(schema.people)
       .where(eq(schema.people.orgId, orgId))
       .orderBy(schema.people.name),

@@ -12,14 +12,16 @@ export type QueueItem = {
   amount: string; // formatted, e.g. "$51.20"
   email: string | null;
   methods: PayMethod[];
+  /** They prefer PayPal and gave only an email. */
+  emailFirst: boolean;
 };
 
 /** PayPal's own "send money" page, for people we only have an email for. */
 const PAYPAL_SEND = "https://www.paypal.com/myaccount/transfer/homepage/pay";
 
-/** The first way to pay someone: their best one-click link, or PayPal's send page with their email copied. */
+/** The first way to pay someone: the one-click link they prefer, or PayPal's send page with their email copied. */
 function primary(item: QueueItem): { label: string; url: string; copy?: string } | null {
-  const m = item.methods[0];
+  const m = item.emailFirst ? undefined : item.methods[0];
   if (m) return { label: `Pay with ${m.label}`, url: m.url };
   if (item.email) return { label: "Copy email & open PayPal", url: PAYPAL_SEND, copy: item.email };
   return null;
@@ -120,7 +122,7 @@ export function PayQueue({ items }: { items: QueueItem[] }) {
             <button type="button" className={buttonClass("primary", "sm")} onClick={() => open(next)}>
               {primary(next)!.label} ↗
             </button>
-            {next.methods.slice(1).map((m) => (
+            {next.methods.slice(next.emailFirst ? 0 : 1).map((m) => (
               <a
                 key={m.kind}
                 href={m.url}

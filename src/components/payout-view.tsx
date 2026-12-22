@@ -8,7 +8,7 @@ import { Badge, Callout, Card, Disclosure, Empty, Field, LinkButton, Money, Page
 import { db, schema } from "@/db";
 import { centsToDecimal } from "@/lib/money";
 import { formatCents } from "@/lib/money";
-import { payHandlesSummary, payMethods } from "@/lib/paypal-export";
+import { payHandlesSummary, payMethods, prefersPaypalEmail } from "@/lib/paypal-export";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
 import { finalizePayout, markAllPaidForm, releaseUnpaidSalesForm, resyncPreviewForm, setPayoutStatusForm, undoFinalizeForm } from "@/server/actions";
 import { plural, possessive, someNames } from "@/lib/plural";
@@ -93,6 +93,7 @@ export async function PayoutView({
       amount: formatCents(l.amountCents, l.currency),
       email: l.email,
       methods: methodsFor(l),
+      emailFirst: prefersPaypalEmail(l),
     }));
   const holderLine = lines.find((l) => l.holdsLabelAccount && l.paidByBandId === null && l.amountCents > 0 && (!finalized || l.status === "kept"));
 
@@ -408,7 +409,7 @@ export async function PayoutView({
                         {l.amountCents > 0 && l.status === "pending" && (
                           <div className="flex flex-wrap gap-1.5">
                             {methodsFor(l).map((m, i) => (
-                              <a key={m.kind} href={m.url} target="_blank" rel="noreferrer" className={buttonClass(i === 0 ? "primary" : "secondary", "sm")}>
+                              <a key={m.kind} href={m.url} target="_blank" rel="noreferrer" className={buttonClass(i === 0 && !prefersPaypalEmail(l) ? "primary" : "secondary", "sm")}>
                                 {m.label} ↗
                               </a>
                             ))}

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseBandcampApiReport, parseBandcampCsv, parseBandcampDate } from "../bandcamp-csv";
 import { allocate, parseCents } from "../money";
-import { cashAppLink, cleanCashtag, cleanVenmoHandle, payMethods, paypalBulkCsv, paypalMeLink, venmoLink } from "../paypal-export";
+import { cashAppLink, cleanCashtag, cleanVenmoHandle, payHandlesSummary, payMethods, paypalBulkCsv, paypalMeLink, prefersPaypalEmail, venmoLink } from "../paypal-export";
 import { type Catalog, routeSale } from "../routing";
 import { computeLedger, roundToTotal, type Deduction, type EngineContext, type EngineSale, formatMatches, type SplitRule, summarize } from "../splits";
 
@@ -593,10 +593,23 @@ describe("payment links", () => {
     expect(cashAppLink("sam", 5120, "EUR")).toBeNull();
   });
 
-  it("lists PayPal.me first, then Venmo, then Cash App", () => {
-    const m = payMethods({ paypalMe: "sam", venmo: "sam", cashtag: "sam" }, 5120, "USD", "note");
-    expect(m.map((x) => x.kind)).toEqual(["paypal_me", "venmo", "cash_app"]);
-    expect(m[0].url).toBe(paypalMeLink("sam", 5120, "USD"));
-    expect(payMethods({ paypalMe: null, venmo: null, cashtag: null }, 5120, "USD", "")).toEqual([]);
+  it("lists the way they prefer first, and Venmo when they haven't said", () => {
+    const all = { paypalMe: "sam", venmo: "sam", cashtag: "sam" };
+    const kinds = (p: Parameters<typeof payMethods>[0], currency = "USD") => payMethods(p, 5120, currency, "note").map((x) => x.kind);
+    expect(kinds({ ...all, preferredPay: null })).toEqual(["venmo", "paypal_me", "cash_app"]);
+    expect(kinds({ ...all, preferredPay: "paypal" })).toEqual(["paypal_me", "venmo", "cash_app"]);
+    expect(kinds({ ...all, preferredPay: "cash_app" })).toEqual(["cash_app", "venmo", "paypal_me"]);
+    // The way they prefer isn't filled in, or doesn't do this currency: the next one.
+    expect(kinds({ ...all, venmo: null, preferredPay: "venmo" })).toEqual(["paypal_me", "cash_app"]);
+    expect(kinds({ ...all, preferredPay: "venmo" }, "EUR")).toEqual(["paypal_me"]);
+    expect(payMethods({ ...all, preferredPay: "paypal" }, 5120, "USD", "")[0].url).toBe(paypalMeLink("sam", 5120, "USD"));
+    expect(kinds({ paypalMe: null, venmo: null, cashtag: null, preferredPay: null })).toEqual([]);
+    expect(payHandlesSummary({ ...all, preferredPay: "paypal" })).toBe("paypal.me/sam · venmo @sam · $sam");
+  });
+
+  it("goes by PayPal email for someone who prefers PayPal and has no PayPal.me", () => {
+    expect(prefersPaypalEmail({ email: "s@example.test", paypalMe: null, preferredPay: "paypal" })).toBe(true);
+    expect(prefersPaypalEmail({ email: "s@example.test", paypalMe: "sam", preferredPay: "paypal" })).toBe(false);
+    expect(prefersPaypalEmail({ email: "s@example.test", paypalMe: null, preferredPay: null })).toBe(false);
   });
 });

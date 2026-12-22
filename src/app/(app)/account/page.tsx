@@ -8,6 +8,7 @@ import { soleAccounts } from "@/server/account-deletion";
 import { changeMyPassword, leaveAccount, saveMyDetails, saveMyPhoto } from "@/server/account-actions";
 import { Avatar } from "@/components/avatar";
 import { PhotoButtons } from "@/components/photo-buttons";
+import { PreferredPayField } from "@/components/preferred-pay";
 import { redirect } from "next/navigation";
 import { accountsFor, isBandLogin, realContext } from "@/server/context";
 import { myPeople } from "@/server/people";
@@ -73,6 +74,7 @@ export default async function AccountPage() {
                 <Field label="Cash App $cashtag">
                   <input name="cashtag" defaultValue={first("cashtag")} placeholder="$yourname" />
                 </Field>
+                <PreferredPayField value={mine.find((p) => p.preferredPay)?.preferredPay} />
               </>
             )}
             <div className="sm:col-span-2">

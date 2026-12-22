@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { PayoutLine } from "@/lib/paypal-export";
+import type { PayoutLine, PayPreference } from "@/lib/paypal-export";
 import { periodName } from "@/lib/dates";
 import { splitByPayer } from "@/lib/payers";
 import { bandsPayingOwn, computePayoutPeriod, nameMaps, strandedSales } from "./data";
@@ -19,6 +19,7 @@ export type PersonLine = {
   paypalMe: string | null;
   venmo: string | null;
   cashtag: string | null;
+  preferredPay: PayPreference | null;
   /** Holds the label's bank account: their money stays there instead of being sent. */
   holdsLabelAccount: boolean;
   currency: string;
@@ -103,6 +104,7 @@ async function buildView(orgId: string, scope: PayoutScope, period: Period | nul
           paypalMe: person(personId)?.paypalMe ?? null,
           venmo: person(personId)?.venmo ?? null,
           cashtag: person(personId)?.cashtag ?? null,
+          preferredPay: person(personId)?.preferredPay ?? null,
           holdsLabelAccount: person(personId)?.holdsLabelAccount ?? false,
           currency: cur,
           amountCents: part.total,
@@ -126,6 +128,7 @@ async function buildView(orgId: string, scope: PayoutScope, period: Period | nul
         paypalMe: person(r.personId)?.paypalMe ?? null,
         venmo: person(r.personId)?.venmo ?? null,
         cashtag: person(r.personId)?.cashtag ?? null,
+        preferredPay: person(r.personId)?.preferredPay ?? null,
         holdsLabelAccount: person(r.personId)?.holdsLabelAccount ?? false,
         currency: r.currency,
         amountCents: r.amountCents,

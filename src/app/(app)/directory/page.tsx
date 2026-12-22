@@ -22,6 +22,7 @@ import { MemberTypesCard } from "@/components/member-types";
 import { loginEmails, personPhotos, possibleDuplicates } from "@/server/people";
 import { Avatar } from "@/components/avatar";
 import { PersonFields } from "@/components/person-fields";
+import { PreferredPayField } from "@/components/preferred-pay";
 
 export const metadata = { title: "directory" };
 
@@ -689,6 +690,7 @@ function AddByHand({ bandId, payDetails }: { bandId: number; payDetails: boolean
           <Field label="Cash App $cashtag">
             <input name="cashtag" placeholder="$yourname" />
           </Field>
+          <PreferredPayField />
         </>
       )}
       <div className="sm:col-span-2">

@@ -157,13 +157,14 @@ const linkMe = actionTool({
 const saveMyDetailsTool = actionTool({
   name: "save_my_details",
   label: "Change your details",
-  description: "Change your own name and how you're paid (email, PayPal.me, Venmo, Cash App), everywhere you're paid. Only the fields given change.",
+  description: "Change your own name and how you're paid (email, PayPal.me, Venmo, Cash App, and which you prefer), everywhere you're paid. Only the fields given change.",
   params: z.object({
     name: z.string().min(1).max(120).optional(),
     email: z.string().max(200).optional(),
     paypalMe: z.string().max(200).optional(),
     venmo: z.string().max(100).optional(),
     cashtag: z.string().max(100).optional(),
+    preferredPay: z.enum(["venmo", "paypal", "cash_app"]).optional().describe("How you'd rather be paid"),
   }),
   needs: "anyone",
   action: (fd) => saveMyDetails(null, fd),
@@ -176,6 +177,7 @@ const saveMyDetailsTool = actionTool({
       paypalMe: or(a.paypalMe, now.paypalMe ?? ""),
       venmo: or(a.venmo, now.venmo ?? ""),
       cashtag: or(a.cashtag, now.cashtag ?? ""),
+      preferredPay: or(a.preferredPay, now.preferredPay ?? undefined),
     };
   },
 });

@@ -18,7 +18,7 @@ import { deleteAccountsWithBooks, soleAccounts } from "./account-deletion";
 import { ownBand, reRouteAll } from "./data";
 import { renameSubAccount } from "./band-accounts";
 import { bandcampAddressProblem, bandcampPattern } from "@/lib/routing";
-import { cleanCashtag, cleanVenmoHandle } from "@/lib/paypal-export";
+import { cleanCashtag, cleanVenmoHandle, payPreference } from "@/lib/paypal-export";
 import { bandcampCredentials, forgetBandcampSignIn, myBands } from "./bandcamp-api";
 import { encryptSecret } from "./secrets";
 import { TOO_MANY_TRIES, tooManyTries } from "./rate-limit";
@@ -574,6 +574,7 @@ export async function saveMyDetails(_: FormState, fd: FormData): Promise<FormSta
       paypalMe: opt("paypalMe"),
       venmo: cleanVenmoHandle(str(fd, "venmo")) || null,
       cashtag: cleanCashtag(str(fd, "cashtag")) || null,
+      preferredPay: fd.has("preferredPay") ? payPreference(str(fd, "preferredPay")) : undefined,
     });
   }
   revalidatePath("/", "layout");
