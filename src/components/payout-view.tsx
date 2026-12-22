@@ -159,11 +159,6 @@ export async function PayoutView({
         }
       />
 
-      {!finalized && (
-        <Callout tone="neutral">
-          This is a preview: nothing is saved until you finalize it below. Leave the page and it’s gone.
-        </Callout>
-      )}
       {sync?.error ? (
         <Callout tone="bad">
           Couldn’t get the latest sales from Bandcamp ({sync.error}). This preview uses the sales imported so far; try{" "}
@@ -190,18 +185,6 @@ export async function PayoutView({
           <Link href="/rules" className="underline">
             Rules
           </Link>
-          .
-        </Callout>
-      )}
-      {live.alreadyPaid.length > 0 && (
-        <Callout tone="neutral">
-          Left out because they were already paid:{" "}
-          {live.alreadyPaid.map((a, i) => (
-            <span key={a.period.id}>
-              {i > 0 && ", "}
-              {plural(a.sales, "sale")} in <Link href={`/periods/${a.period.id}`}>{a.period.name}</Link>
-            </span>
-          ))}
           .
         </Callout>
       )}
