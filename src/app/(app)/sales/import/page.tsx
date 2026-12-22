@@ -348,7 +348,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/sales/imp
                       <td className="text-right">
                         <ActionForm action={deleteImportForm}>
                           <input type="hidden" name="id" value={h.id} />
-                          <SubmitButton variant="danger-ghost" size="sm" confirm={`Remove ${h.addedCount === 1 ? "the 1 sale" : `the ${h.addedCount} sales`} from this import? Finalized payouts are not affected.`}>
+                          <SubmitButton variant="danger-ghost" size="sm" confirm={`Remove ${h.addedCount === 1 ? "the 1 sale" : `the ${h.addedCount} sales`} from this import?`}>
                             Undo import
                           </SubmitButton>
                         </ActionForm>

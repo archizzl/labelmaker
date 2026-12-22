@@ -47,8 +47,39 @@ export async function prepare(orgId: string, parsed: ParseResult) {
       .where(and(eq(sales.orgId, orgId), inArray(sales.dedupeKey, chunk)));
     for (const r of found) existing.add(r.k);
   }
-  const routed = parsed.sales.map((s) => ({ sale: s, route: routeSale(s, catalog), duplicate: existing.has(s.dedupeKey) }));
+  const renamed = await renamedSales(orgId, parsed.sales.filter((s) => !existing.has(s.dedupeKey)), new Set(keys));
+  const routed = parsed.sales.map((s) => ({ sale: s, route: routeSale(s, catalog), duplicate: existing.has(s.dedupeKey) || renamed.has(s) }));
   return { parsed, routed, catalog };
+}
+
+const ITEM_ID = "bandcamp transaction item id";
+
+/**
+ * Sales that look new only because the item's name, address or format was changed on Bandcamp since
+ * they were imported (those are part of a sale's key). Each is matched to a sale of the same
+ * transaction, type and amount that the report no longer has under its old key.
+ */
+async function renamedSales(orgId: string, fresh: ParseResult["sales"], reported: Set<string>) {
+  const out = new Set<ParseResult["sales"][number]>();
+  const ids = [...new Set(fresh.map((s) => s.transactionId).filter(Boolean))];
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = await db
+      .select({ key: sales.dedupeKey, tx: sales.transactionId, itemType: sales.itemType, netCents: sales.netCents, currency: sales.currency, itemName: sales.itemName, itemUrl: sales.itemUrl, raw: sales.raw })
+      .from(sales)
+      .where(and(eq(sales.orgId, orgId), inArray(sales.transactionId, ids.slice(i, i + 500))));
+    const left = rows.filter((r) => !reported.has(r.key));
+    for (const s of fresh) {
+      const at = left.findIndex((r) => {
+        if (r.tx !== s.transactionId || r.itemType !== s.itemType || r.netCents !== s.netCents || r.currency !== s.currency) return false;
+        if (r.raw[ITEM_ID] && s.raw[ITEM_ID]) return r.raw[ITEM_ID] === s.raw[ITEM_ID];
+        return r.itemUrl === s.itemUrl || r.itemName === s.itemName;
+      });
+      if (at === -1) continue;
+      left.splice(at, 1);
+      out.add(s);
+    }
+  }
+  return out;
 }
 
 /** Store the new (not yet imported) sales of a parsed report as one import. */

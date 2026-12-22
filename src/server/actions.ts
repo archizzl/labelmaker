@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -24,6 +24,7 @@ import { getContext, ownBooksOf, requireAccess, requireAdmin } from "./context";
 import { prepare, runSalesSync, saveSales } from "./sync";
 import { putBackStock } from "./inventory";
 import { bandsPayingOwn, computePayoutPeriod, reRouteAll, strandedSales } from "./data";
+import { paidSaleIds } from "./sales-browse";
 import { type PayoutScope, payoutName } from "./period-view";
 import { markSeen } from "./nav-badges";
 import { syncPeriodStatus } from "./period-status";
@@ -924,9 +925,11 @@ export async function syncWithBandcamp(_?: ActionState, fd?: FormData): Promise<
 export async function deleteImport(fd: FormData) {
   const { orgId, user } = await allSales();
   const id = int(fd, "id");
+  const sold = await db.select({ id: schema.sales.id }).from(schema.sales).where(and(eq(schema.sales.orgId, orgId), eq(schema.sales.importId, id)));
+  const paid = await paidSaleIds(orgId, sold.map((s) => s.id));
+  if (paid.size) throw new Error(`${plural(paid.size, "sale")} from it ${paid.size === 1 ? "is" : "are"} in a payout already, so it stays.`);
   await db.transaction(async (tx) => {
     // What its sales took off stock goes back.
-    const sold = await tx.select({ id: schema.sales.id }).from(schema.sales).where(and(eq(schema.sales.orgId, orgId), eq(schema.sales.importId, id)));
     await putBackStock(tx, sold.map((s) => s.id), user.id);
     await tx.delete(imports).where(and(eq(imports.orgId, orgId), eq(imports.id, id)));
   });
@@ -1181,7 +1184,19 @@ export async function finalizePayout(_: ActionState, fd: FormData): Promise<Acti
   );
   const name = str(fd, "name") || (await payoutName(orgId, scope));
   const bandPays = await bandsPayingOwn(orgId);
+  // Someone else finalized these sales in the meantime (or it was sent twice): nobody's paid twice.
+  const paidKeys = results.map((r) => saleById.get(r.saleId)!.dedupeKey);
   const id = await db.transaction(async (tx) => {
+    // One at a time per group, so the check below sees what the other one paid.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`finalize:${orgId}`}))`);
+    for (let i = 0; i < paidKeys.length; i += 500) {
+      const [paid] = await tx
+        .select({ key: schema.periodSales.dedupeKey })
+        .from(schema.periodSales)
+        .where(and(eq(schema.periodSales.orgId, orgId), inArray(schema.periodSales.dedupeKey, paidKeys.slice(i, i + 500))))
+        .limit(1);
+      if (paid) return null;
+    }
     const [{ id }] = await tx
       .insert(periods)
       .values({
@@ -1233,6 +1248,7 @@ export async function finalizePayout(_: ActionState, fd: FormData): Promise<Acti
     for (let i = 0; i < keys.length; i += 500) await tx.insert(schema.periodSales).values(keys.slice(i, i + 500)).onConflictDoNothing();
     return id;
   });
+  if (id === null) return { error: "Some of these sales were just paid in another payout. Reload the page." };
   await syncPeriodStatus(orgId, id);
   done();
   redirect(`/periods/${id}`);
