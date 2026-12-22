@@ -288,12 +288,18 @@ const words = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-/** "CD" matches "Compact Disc (CD)"; "cassette, tape" matches either word. Whole words only. */
+/** "cds" → "cd", "boxes" → "box"; "glass" stays as it is. */
+const singular = (word: string) =>
+  /(x|z|ch|sh|ss)es$/.test(word) ? word.slice(0, -2) : /[^s]s$/.test(word) && word.length > 2 ? word.slice(0, -1) : word;
+
+const singularWords = (s: string) => words(s).split(" ").map(singular).join(" ");
+
+/** "CD" matches "Compact Disc (CD)" and "Tour CDs"; "cassette, tape" matches either word. Whole words only, singular or plural. */
 export function formatMatches(match: string, format: string): boolean {
-  const hay = ` ${words(format)} `;
+  const hay = ` ${singularWords(format)} `;
   return match
     .split(",")
-    .map(words)
+    .map(singularWords)
     .filter(Boolean)
     .some((needle) => hay.includes(` ${needle} `));
 }

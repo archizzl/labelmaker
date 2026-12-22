@@ -560,6 +560,18 @@ describe("format matching", () => {
     expect(formatMatches("vinyl, lp", "12in Vinyl LP")).toBe(true);
     expect(formatMatches("CD", "")).toBe(false);
   });
+
+  it("matches singular and plural either way", () => {
+    expect(formatMatches("CD", "FOTW Cds")).toBe(true);
+    expect(formatMatches("CDs", "Compact Disc (CD)")).toBe(true);
+    expect(formatMatches("cassette, tape", "Tour tapes")).toBe(true);
+    expect(formatMatches("box set", "Box Sets")).toBe(true);
+    expect(formatMatches("box", "Two boxes")).toBe(true);
+    expect(formatMatches("glass", "Pint glasses")).toBe(true);
+    expect(formatMatches("CD", "CDRs")).toBe(false);
+    expect(formatMatches("CD", "Stickers")).toBe(false);
+    expect(formatMatches(" , ", "")).toBe(false);
+  });
 });
 
 describe("paypal export", () => {
