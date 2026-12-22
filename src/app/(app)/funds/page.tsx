@@ -3,9 +3,10 @@ import { FundsTabs } from "@/components/funds-tabs";
 import { can } from "@/lib/permissions";
 import { ChartBoard } from "@/components/chart-board";
 import { LabelFunds } from "@/components/label-funds";
+import { LiveFilters } from "@/components/live-filters";
 import { PAGE_SIZES, Pager } from "@/components/pager";
 import Link from "next/link";
-import { buttonClass, Card, Disclosure, Empty, Field, Money, MoneyList, PageHeader, Stat } from "@/components/ui";
+import { Card, Disclosure, Empty, Field, Money, MoneyList, PageHeader, Stat } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/client";
 import { deleteBandRemittanceForm, saveBandRemittance } from "@/server/actions";
 import { type BoardChart, breakdownChart, seriesChart } from "@/lib/chart-data";
@@ -125,7 +126,13 @@ export default async function FundsPage({ searchParams }: PageProps<"/funds">) {
     )
     .sort((a, b) => b.date.localeCompare(a.date) || b.saleId - a.saleId);
   const shownTotal: Totals = new Map();
-  for (const l of shown) shownTotal.set(l.currency, (shownTotal.get(l.currency) ?? 0) + l.cents);
+  const shownSales: Totals = new Map();
+  const counted = new Set<number>(); // a sale with two sources (a withholding and its shipping, say) is one sale
+  for (const l of shown) {
+    shownTotal.set(l.currency, (shownTotal.get(l.currency) ?? 0) + l.cents);
+    if (!counted.has(l.saleId)) shownSales.set(l.currency, (shownSales.get(l.currency) ?? 0) + l.saleCents);
+    counted.add(l.saleId);
+  }
   const filtered = !!(f.q || f.from || f.to || f.source || f.band);
   const pageHref = ({ page = f.page, per = f.per }: { page?: number; per?: number }) => {
     const p = new URLSearchParams(Object.entries({ q: f.q, from: f.from, to: f.to, source: f.source, band: f.band }).filter((e): e is [string, string] => !!e[1]));
@@ -142,8 +149,8 @@ export default async function FundsPage({ searchParams }: PageProps<"/funds">) {
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Stat label="Left in the label’s bank account" value={<Money cents={v(inc.balance)} currency={cur} />} tone="accent" />
         <Stat label="Came in to the label" value={<Money cents={v(inc.income)} currency={cur} />} />
-        <Stat label="Sent on to others" value={<Money cents={-v(inc.sent) || 0} currency={cur} />} />
-        <Stat label="Spent on expenses" value={<Money cents={-v(inc.spent) || 0} currency={cur} />} note={<Link href="/receipts">receipts</Link>} />
+        <Stat label="Sent on to others" value={<Money cents={-v(inc.sent) || 0} currency={cur} plain />} />
+        <Stat label="Spent on expenses" value={<Money cents={-v(inc.spent) || 0} currency={cur} plain />} note={<Link href="/receipts">receipts</Link>} />
       </div>
       {inc.currencies.length > 1 && (
         <p className="-mt-3 mb-6 text-xs text-muted">
@@ -159,7 +166,13 @@ export default async function FundsPage({ searchParams }: PageProps<"/funds">) {
       )}
 
       <Card title="Where it came from">
-        <form action="/funds#came-from" id="came-from" className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-6">
+        <div id="came-from" />
+        <LiveFilters
+          path="/funds"
+          hash="#came-from"
+          values={{ q: f.q, from: f.from, to: f.to, source: f.source, band: f.band }}
+          className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-6"
+        >
           {f.per !== PER_PAGE && <input type="hidden" name="per" value={f.per} />}
           <input name="q" type="search" defaultValue={f.q} placeholder="Search sales" aria-label="Search sales" className="col-span-2" />
           <input name="from" type="date" defaultValue={f.from} aria-label="From" />
@@ -181,20 +194,23 @@ export default async function FundsPage({ searchParams }: PageProps<"/funds">) {
             ))}
           </select>
           <div className="col-span-2 flex items-center gap-3 sm:col-span-6">
-            <button type="submit" className={buttonClass("secondary", "sm")}>
-              Show
-            </button>
             {filtered && (
-              <Link href="/funds#came-from" className="text-sm">
+              <Link href="/funds#came-from" scroll={false} className="text-sm">
                 Clear
               </Link>
             )}
             <ColumnsMenu list="label-income" hidden={hiddenColumns} />
-            <span className="ml-auto text-sm text-muted">
-              {plural(shown.length, "sale")} · <MoneyList totals={shownTotal} />
+            <span className="ml-auto flex flex-wrap justify-end gap-x-4 text-sm">
+              <span className="text-muted">{plural(counted.size, "sale")}</span>
+              <span>
+                <span className="text-muted">to the label</span> <b><MoneyList totals={shownTotal} /></b>
+              </span>
+              <span>
+                <span className="text-muted">sale amounts</span> <b><MoneyList totals={shownSales} /></b>
+              </span>
             </span>
           </div>
-        </form>
+        </LiveFilters>
         {shown.length === 0 ? (
           <Empty>{filtered ? "No sales match." : "Nothing yet."}</Empty>
         ) : (

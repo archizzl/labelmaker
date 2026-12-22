@@ -73,9 +73,10 @@ export function Field({ label, hint, children, className = "" }: { label: string
   );
 }
 
-export function Money({ cents, currency = "USD", className = "" }: { cents: number; currency?: string; className?: string }) {
+/** `plain`: a minus that isn't bad news (money sent on, say) isn't red. */
+export function Money({ cents, currency = "USD", className = "", plain = false }: { cents: number; currency?: string; className?: string; plain?: boolean }) {
   return (
-    <span className={`tabular-nums ${cents < 0 ? "text-bad" : ""} ${className}`}>{formatCents(cents, currency)}</span>
+    <span className={`tabular-nums ${cents < 0 && !plain ? "text-bad" : ""} ${className}`}>{formatCents(cents, currency)}</span>
   );
 }
 
