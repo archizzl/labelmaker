@@ -81,7 +81,8 @@ export default async function PeriodsPage({ searchParams }: PageProps<"/periods"
   const firstUnpaid = unpaid.find(
     (s) => !periods.some((p) => !withList.has(p.id) && s.date >= p.startDate && s.date <= p.endDate && (p.bandId === null || p.bandId === s.bandId)),
   )?.date;
-  const reachesBack = !!(firstUnpaid && lastClosed && firstUnpaid < lastClosed);
+  // (Bands paid one at a time, with no label-wide payout yet: start at the first sale nobody was paid for.)
+  const reachesBack = !!(firstUnpaid && (lastClosed ? firstUnpaid < lastClosed : periods.length > 0));
   // The day the last payout ended, not the day after: sales later that day weren't in it.
   const defaultStart = (reachesBack ? firstUnpaid : lastClosed) ?? salesRange?.first ?? today;
   // (If the last payout already runs past today, start and end on its last day.)

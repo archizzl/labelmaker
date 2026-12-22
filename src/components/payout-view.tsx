@@ -84,7 +84,7 @@ export async function PayoutView({
   );
   // One-click payment links (PayPal.me, Venmo, Cash App) with the amount and a note filled in.
   const methodsFor = (l: (typeof lines)[number]) =>
-    payMethods(l, l.amountCents, l.currency, period ? payoutNote(period.name, l, (b) => bandName(b)) : name);
+    payMethods(l, l.amountCents, l.currency, period ? payoutNote(period, l, (b) => bandName(b), view.bandSince) : name);
   const queue: QueueItem[] = labelSends
     .filter((l) => l.payoutId !== null)
     .map((l) => ({

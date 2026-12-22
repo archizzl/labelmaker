@@ -72,7 +72,7 @@ export function previewView(orgId: string, scope: PayoutScope) {
 }
 
 async function buildView(orgId: string, scope: PayoutScope, period: Period | null) {
-  const [live, names, peopleList, payoutRows, deductionRows, expenseRows, projectReleases, bandPays] = await Promise.all([
+  const [live, names, peopleList, payoutRows, deductionRows, expenseRows, projectReleases, bandPays, periodRows] = await Promise.all([
     computePayoutPeriod(orgId, { id: period?.id ?? 0, ...scope }),
     nameMaps(orgId),
     db.select().from(schema.people).where(eq(schema.people.orgId, orgId)),
@@ -86,6 +86,7 @@ async function buildView(orgId: string, scope: PayoutScope, period: Period | nul
     db.select().from(schema.expenses).where(eq(schema.expenses.orgId, orgId)),
     projectReleaseMap(orgId),
     bandsPayingOwn(orgId),
+    db.select().from(schema.periods).where(eq(schema.periods.orgId, orgId)),
   ]);
   const peopleRows = new Map(peopleList.map((p) => [p.id, p]));
   const person = (id: number) => peopleRows.get(id);
@@ -182,7 +183,13 @@ async function buildView(orgId: string, scope: PayoutScope, period: Period | nul
     [...deductionRows, ...expenseDeductions(expenseRows, projectReleases)].filter((d) => d.personId).map((d) => [d.id, d.personId!]),
   );
 
-  return { period, scope, live, lines, bands, names, problems, drift, finalized, deductionPerson };
+  const bandSince = bandStarts(
+    scope,
+    periodRows.filter((p) => period === null || p.id < period.id),
+    live.results.map((r) => ({ bandId: r.bandId, date: live.saleById.get(r.saleId)!.date })),
+  );
+
+  return { period, scope, live, lines, bands, names, problems, drift, finalized, deductionPerson, bandSince };
 }
 
 /** Whether today's amounts differ from the locked ones by more than rounding. */
@@ -201,13 +208,52 @@ export function changedSinceFinalized(
   return [...new Set(live.map((l) => l.currency))].some((cur) => total(was, cur) !== total(now, cur));
 }
 
-export function payoutNote(periodName: string, line: PersonLine, bandName: (id: number) => string) {
+/**
+ * The day each band's part of a payout really starts: the end of the last payout that covered the
+ * band, or its earliest sale here if that's older (a sale the last payout couldn't pay). A band
+ * that was never paid before starts where the payout does.
+ */
+export function bandStarts(
+  scope: PayoutScope,
+  earlier: { bandId: number | null; endDate: string }[],
+  sales: { bandId: number | null; date: string }[],
+) {
+  const starts = new Map<number, string>();
+  for (const { bandId, date } of sales) {
+    if (bandId === null) continue;
+    const known = starts.get(bandId);
+    if (known !== undefined) {
+      if (date < known) starts.set(bandId, date);
+      continue;
+    }
+    const lastEnd = earlier
+      .filter((p) => p.bandId === null || p.bandId === bandId)
+      .reduce<string | null>((a, p) => (a === null || p.endDate > a ? p.endDate : a), null);
+    starts.set(bandId, lastEnd === null ? scope.startDate : date < lastEnd ? date : lastEnd);
+  }
+  return starts;
+}
+
+/** The note on someone's payment. Its dates start when their bands were last paid; a name someone typed is kept. */
+export function payoutNote(
+  period: { name: string; startDate: string; endDate: string },
+  line: Pick<PersonLine, "byBand">,
+  bandName: (id: number) => string,
+  bandSince: Map<number, string>,
+) {
+  const since = line.byBand.map((b) => bandSince.get(b.bandId) ?? period.startDate).sort()[0] ?? period.startDate;
+  const start = since > period.startDate ? since : period.startDate;
+  const dates = periodName(period.startDate, period.endDate);
+  const name =
+    period.name === dates || period.name.endsWith(` — ${dates}`)
+      ? period.name.slice(0, period.name.length - dates.length) + periodName(start, period.endDate)
+      : period.name;
   // Band payouts are already named after the band; don't repeat it.
   const bands = line.byBand
     .map((b) => bandName(b.bandId))
-    .filter((n) => !periodName.includes(n))
+    .filter((n) => !name.includes(n))
     .join(", ");
-  return `Label payout ${periodName}${bands ? `: ${bands}` : ""}`;
+  return `Label payout ${name}${bands ? `: ${bands}` : ""}`;
 }
 
 export function toPayoutLines(view: NonNullable<Awaited<ReturnType<typeof periodView>>>): PayoutLine[] {
@@ -221,7 +267,7 @@ export function toPayoutLines(view: NonNullable<Awaited<ReturnType<typeof period
       paypalMe: l.paypalMe,
       currency: l.currency,
       amountCents: l.amountCents,
-      note: payoutNote(view.period.name, l, bandName),
+      note: payoutNote(view.period, l, bandName, view.bandSince),
       referenceId: `P${view.period.id}-${l.personId}-${l.currency}`,
     }));
 }
