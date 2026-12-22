@@ -3,6 +3,7 @@ import { isNotNull, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { plural } from "@/lib/plural";
 import { syncAccount } from "@/server/auto-sync";
+import { lockPastPayouts } from "@/server/payout-locks";
 
 /**
  * The hourly Bandcamp sync (called by the Worker's cron trigger, cloudflare/worker.ts). Syncs every
@@ -15,6 +16,12 @@ export async function POST(request: Request) {
   const given = request.headers.get("x-cron-secret") ?? "";
   if (!secret || given.length !== secret.length || !timingSafeEqual(Buffer.from(given), Buffer.from(secret))) {
     return new Response("Not found", { status: 404 });
+  }
+  // Payouts from before each sale's split was kept: work those out before anything else changes.
+  try {
+    await lockPastPayouts();
+  } catch (e) {
+    console.error("lockPastPayouts", e);
   }
   const accounts = await db
     .select({ orgId: schema.accountSettings.orgId })

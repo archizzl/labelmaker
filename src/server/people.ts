@@ -99,6 +99,23 @@ export async function mergePeople(orgId: string, intoId: number, fromId: number)
       await tx.delete(payouts).where(eq(payouts.id, p.id));
     }
 
+    // How paid sales were split: their shares become the kept person's.
+    const { periodSales } = schema;
+    const splitRows = await tx.select().from(periodSales).where(and(eq(periodSales.orgId, orgId), isNotNull(periodSales.split)));
+    for (const { periodId, dedupeKey, split } of splitRows) {
+      if (!split?.shares.some((s) => s.personId === fromId)) continue;
+      const shares = new Map<number, (typeof split.shares)[number]>();
+      for (const s of split.shares) {
+        const personId = s.personId === fromId ? intoId : s.personId;
+        const had = shares.get(personId);
+        shares.set(personId, { personId, cents: (had?.cents ?? 0) + s.cents, exact: (had?.exact ?? 0) + s.exact });
+      }
+      await tx
+        .update(periodSales)
+        .set({ split: { ...split, shares: [...shares.values()] } })
+        .where(and(eq(periodSales.periodId, periodId), eq(periodSales.dedupeKey, dedupeKey)));
+    }
+
     // Their own login on a band's account moves with them (unless the kept person already has one
     // there: then that login becomes one of the band's).
     const intoLogins = await tx.select().from(schema.bandLoginPeople).where(eq(schema.bandLoginPeople.personId, intoId));

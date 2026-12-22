@@ -1,0 +1,1 @@
+ALTER TABLE "period_sales" ADD COLUMN "split" jsonb;

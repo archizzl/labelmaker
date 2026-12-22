@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, customType, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import type { PayPreference } from "../lib/paypal-export";
+import type { LockedSplit } from "../lib/splits";
 import { invitation, organization, user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -411,6 +412,12 @@ export const periodSales = pgTable(
       .notNull()
       .references(() => periods.id, { onDelete: "cascade" }),
     dedupeKey: text("dedupe_key").notNull(),
+    /**
+     * How the payout split this sale. Kept so later changes to splits and deductions never change
+     * what happened to paid sales. Null: from before splits were kept, and not worked out since
+     * (src/server/payout-locks.ts).
+     */
+    split: jsonb("split").$type<LockedSplit>(),
   },
   (t) => [uniqueIndex("period_sales_pk").on(t.periodId, t.dedupeKey), index("period_sales_org_key").on(t.orgId, t.dedupeKey)],
 );

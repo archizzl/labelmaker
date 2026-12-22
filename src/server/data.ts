@@ -1,6 +1,6 @@
 import "server-only";
 import { BAND_GROUP_VIA, MANUAL_VIA } from "@/lib/manual-sales";
-import { and, asc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
 import type { ReleasePackage } from "@/db/schema";
@@ -157,17 +157,38 @@ function hash32(text: string) {
 /**
  * Compute the ledger for sales between start and end (inclusive). Runs over all history up to
  * `end` so recoupable costs carry over correctly, then keeps only sales in the window. Sales whose
- * money was already shared out by hand (outsidePayouts) aren't in it.
+ * money was already shared out by hand (outsidePayouts) aren't in it. A sale a finalized payout paid
+ * keeps the split it was paid by, whatever the rules say now.
  */
 export async function computePeriod(orgId: string, start: string, end: string) {
-  const [rows, releaseRows, ctx] = await Promise.all([
+  const { rows, engineSales, ctx } = await loadLedger(orgId, end);
+  const labelNow = new Map(ctx.deductions.map((d) => [d.id, d.label]));
+  const all = computeLedger(engineSales, ctx).map((r) =>
+    // A deduction that's been renamed goes by its new name on sales already paid, too.
+    r.deductions.some((d) => (labelNow.get(d.deductionId) ?? d.label) !== d.label)
+      ? { ...r, deductions: r.deductions.map((d) => ({ ...d, label: labelNow.get(d.deductionId) ?? d.label })) }
+      : r,
+  );
+  const saleById = new Map(rows.map((s) => [s.id, s]));
+  const results: SaleResult[] = all.filter((r) => saleById.get(r.saleId)!.date >= start);
+  return { results, saleById, summary: summarize(results) };
+}
+
+/** What the ledger is worked out from: the sales up to `end` (paid ones with the split they were paid by) and the rules. */
+export async function loadLedger(orgId: string, end: string) {
+  const [rows, releaseRows, ctx, lockedRows] = await Promise.all([
     db
       .select()
       .from(sales)
       .where(and(eq(sales.orgId, orgId), lte(sales.date, end), eq(sales.outsidePayouts, false))),
     db.select({ id: releases.id, packages: releases.packages }).from(releases).where(eq(releases.orgId, orgId)),
     loadEngineContext(orgId),
+    db
+      .select({ dedupeKey: schema.periodSales.dedupeKey, split: schema.periodSales.split })
+      .from(schema.periodSales)
+      .where(and(eq(schema.periodSales.orgId, orgId), isNotNull(schema.periodSales.split))),
   ]);
+  const locked = new Map(lockedRows.map((r) => [r.dedupeKey, r.split]));
   const packagesByRelease = new Map(releaseRows.map((r) => [r.id, r.packages]));
   const engineSales: EngineSale[] = rows.map((s) => {
     const { pkg, format } = salePackage(s, s.releaseId ? (packagesByRelease.get(s.releaseId) ?? []) : []);
@@ -185,12 +206,10 @@ export async function computePeriod(orgId: string, start: string, end: string) {
       packageId: pkg?.bandcampId ?? null,
       parts: salePartsOf(s.raw),
       tieKey: hash32(s.dedupeKey),
+      locked: locked.get(s.dedupeKey) ?? null,
     };
   });
-  const all = computeLedger(engineSales, ctx);
-  const saleById = new Map(rows.map((s) => [s.id, s]));
-  const results: SaleResult[] = all.filter((r) => saleById.get(r.saleId)!.date >= start);
-  return { results, saleById, summary: summarize(results) };
+  return { rows, engineSales, ctx };
 }
 
 /**

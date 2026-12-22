@@ -79,6 +79,8 @@ export type EngineSale = {
    * break rounding ties. Unlike the database id it doesn't change if the books are moved.
    */
   tieKey?: number;
+  /** How a finalized payout split it. It's paid, so later changes to splits and deductions don't touch it. */
+  locked?: LockedSplit | null;
 };
 
 export type EngineContext = {
@@ -129,6 +131,19 @@ export type SaleResult = {
   unallocatedCents: number;
   problem: "unrouted" | "no_rule" | null;
 };
+
+/** A paid sale's split as its payout worked it out (period_sales.split): everything but the ids that can change. */
+export type LockedSplit = Omit<SaleResult, "saleId" | "tieKey">;
+
+export function lockedSplit(r: SaleResult): LockedSplit {
+  const { bandId, currency, netCents, deductions, shares, ruleId, ruleSource, unallocatedCents, problem } = r;
+  return { bandId, currency, netCents, deductions, shares, ruleId, ruleSource, unallocatedCents, problem };
+}
+
+/** The split to keep for a sale, unless its amount has been changed since it was paid. */
+function lockOf(sale: EngineSale): LockedSplit | null {
+  return sale.locked && sale.locked.netCents === sale.netCents && sale.locked.currency === sale.currency ? sale.locked : null;
+}
 
 function inWindow(date: string, from: string | null, to: string | null) {
   return (!from || from <= date) && (!to || date <= to);
@@ -253,7 +268,7 @@ function averageTrackWeights(release: ReleaseSettings, sale: EngineSale, ctx: En
   return total;
 }
 
-function deductionMatches(d: Deduction, sale: EngineSale): boolean {
+export function deductionMatches(d: Deduction, sale: EngineSale): boolean {
   if (!inWindow(sale.date, d.effectiveFrom, d.effectiveTo)) return false;
   if (d.bandId !== null && d.bandId !== sale.bandId) return false;
   if (d.releaseId !== null && d.releaseId !== sale.releaseId) return false;
@@ -300,7 +315,17 @@ export function computeLedger(sales: EngineSale[], ctx: EngineContext): SaleResu
   const recoupRemaining = new Map<number, number>();
   for (const d of deductions) if (d.kind === "fixed") recoupRemaining.set(d.id, Math.max(0, d.amountCents ?? 0));
 
+  // What paid sales already put towards recoupable costs.
+  for (const sale of ordered) {
+    for (const d of lockOf(sale)?.deductions ?? []) {
+      const left = recoupRemaining.get(d.deductionId);
+      if (left !== undefined) recoupRemaining.set(d.deductionId, Math.max(0, left - d.cents));
+    }
+  }
+
   return ordered.map((sale) => {
+    const locked = lockOf(sale);
+    if (locked) return { ...locked, saleId: sale.id, tieKey: sale.tieKey ?? sale.id };
     const base: SaleResult = {
       saleId: sale.id,
       tieKey: sale.tieKey ?? sale.id,

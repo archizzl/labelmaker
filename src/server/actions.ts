@@ -13,7 +13,7 @@ import { cleanCashtag, cleanVenmoHandle, payPreference } from "@/lib/paypal-expo
 import { asFormResult } from "./form-result";
 import { bandScope, can } from "@/lib/permissions";
 import { plural, possessive } from "@/lib/plural";
-import { summarize } from "@/lib/splits";
+import { lockedSplit, summarize } from "@/lib/splits";
 import { splitByPayer } from "@/lib/payers";
 import { deleteSubAccount, ensureBandAccounts, renameSubAccount, shareBandAddress } from "./band-accounts";
 import { fetchPage, upsertRelease } from "./bandcamp";
@@ -1228,8 +1228,8 @@ export async function finalizePayout(_: ActionState, fd: FormData): Promise<Acti
       ),
     );
     if (lines.length) await tx.insert(payouts).values(lines);
-    // Remember exactly which sales this payout paid.
-    const keys = results.map((r) => ({ orgId, periodId: id, dedupeKey: saleById.get(r.saleId)!.dedupeKey }));
+    // Remember exactly which sales this payout paid, and how it split each.
+    const keys = results.map((r) => ({ orgId, periodId: id, dedupeKey: saleById.get(r.saleId)!.dedupeKey, split: lockedSplit(r) }));
     for (let i = 0; i < keys.length; i += 500) await tx.insert(schema.periodSales).values(keys.slice(i, i + 500)).onConflictDoNothing();
     return id;
   });
